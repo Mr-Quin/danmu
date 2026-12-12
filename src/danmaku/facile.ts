@@ -409,22 +409,74 @@ export class FacileDanmaku<T> {
 
   public pause(_flag?: Symbol) {
     if (!this.moving || this.paused) return;
-    let d = this._getMoveDistance();
-    if (Number.isNaN(d)) return;
-    const negative = this.direction === 'left' ? 1 : -1;
+    if (Number.isNaN(this._getMoveDistance())) return;
 
     this.paused = true;
     this.recorder.prevPauseTime = now();
-    this.setStyle('zIndex', '2');
-    this.setStyle('transitionDuration', '0ms');
-    this.setStyle('transform', `translateX(${d * negative}px)`);
+    this._renderPaused();
     if (_flag !== INTERNAL_FLAG) {
       this.pluginSystem.lifecycle.pause.emit(this);
     }
   }
 
+  /**
+   * How far the danmaku is through its run: 0 as it enters, 1 as it leaves.
+   */
+  public getProgress() {
+    return this.moving ? this._getMovePercent() : 0;
+  }
+
+  /**
+   * Places the danmaku at `percent` of its run. A paused danmaku stays
+   * there, a moving one carries on from there. Outside 0 to 1 a scrolling
+   * danmaku is off screen and a paused fixed one is hidden. At 1 or beyond
+   * it stays paused until it is placed back or destroyed.
+   */
+  public setProgress(percent: number) {
+    if (!this.moving || !this.node) return;
+    const wasPaused = this.paused;
+    this.pause(INTERNAL_FLAG);
+    if (!this.paused) return;
+
+    const current = this._getMovePercent();
+    this.recorder.startTime -= (percent - current) * this.actualDuration();
+    if (percent < current) {
+      this._hasReachedEdge = false;
+    }
+    this._renderPaused();
+    this._syncVisibility();
+
+    if (!wasPaused) this.resume(INTERNAL_FLAG);
+  }
+
+  /**
+   * @internal
+   */
+  protected _syncVisibility() {
+    const percent = this._getMovePercent();
+    const outside = this.paused && (percent < 0 || percent >= 1);
+    const hidden =
+      this._internalStatuses.viewStatus === 'hide' ||
+      (outside && this.direction === 'none');
+    hidden ? this.hide(INTERNAL_FLAG) : this.show(INTERNAL_FLAG);
+  }
+
+  /**
+   * @internal
+   */
+  protected _renderPaused() {
+    const negative = this.direction === 'left' ? 1 : -1;
+    this.setStyle('zIndex', '2');
+    this.setStyle('transitionDuration', '0ms');
+    this.setStyle(
+      'transform',
+      `translateX(${this._getMoveDistance() * negative}px)`,
+    );
+  }
+
   public resume(_flag?: Symbol) {
     if (!this.moving || !this.paused) return;
+    if (this._getMovePercent() >= 1) return;
     const cw = this._summaryWidth();
     const negative = this.direction === 'left' ? 1 : -1;
     const remainingTime = (1 - this._getMovePercent()) * this.actualDuration();
@@ -432,6 +484,7 @@ export class FacileDanmaku<T> {
     this.paused = false;
     this.recorder.pauseTime += now() - this.recorder.prevPauseTime;
     this.recorder.prevPauseTime = 0;
+    this._syncVisibility();
     this.setStyle('zIndex', '0');
     this.setStyle('transitionDuration', `${remainingTime}ms`);
     this.setStyle('transform', `translateX(${cw * negative}px)`);

@@ -202,25 +202,35 @@ export class FlexibleDanmaku<T> extends FacileDanmaku<T> {
     if (this.direction === 'none') {
       if (this.moveTimer) this.moveTimer.clear();
     } else {
-      this.setStyle('zIndex', '3');
-      this.setStyle('transitionDuration', '0ms');
-      this.setStyle(
-        'transform',
-        `translateX(${this._getMoveDistance()}px) translateY(${
-          this.position.y
-        }px)`,
-      );
+      this._renderPaused();
     }
     if (_flag !== INTERNAL_FLAG) {
       this.pluginSystem.lifecycle.pause.emit(this);
     }
   }
 
+  /**
+   * @internal
+   */
+  protected _renderPaused() {
+    if (this.direction === 'none') return;
+    this.setStyle('zIndex', '3');
+    this.setStyle('transitionDuration', '0ms');
+    this.setStyle(
+      'transform',
+      `translateX(${this._getMoveDistance()}px) translateY(${
+        this.position.y
+      }px)`,
+    );
+  }
+
   public resume(_flag?: Symbol) {
     if (!this.moving || !this.paused) return;
+    if (this._getMovePercent() >= 1) return;
     this.paused = false;
     this.recorder.pauseTime += now() - this.recorder.prevPauseTime;
     this.recorder.prevPauseTime = 0;
+    this._syncVisibility();
     const remainingTime = (1 - this._getMovePercent()) * this.actualDuration();
 
     if (this.direction === 'none') {

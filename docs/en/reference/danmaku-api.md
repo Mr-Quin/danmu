@@ -50,6 +50,27 @@ Pause the current moving danmaku instance, which will trigger the `pause` hook.
 
 Resume the current paused danmaku instance, which will trigger the `resume` hook.
 
+## `danmaku.getProgress()`
+
+**Type: `() => number`**
+
+How far the danmaku is through its run: `0` as it enters the container, `1` as it leaves. Returns `0` when the danmaku is not moving.
+
+## `danmaku.setProgress()`
+
+**Type: `(percent: number) => void`**
+
+Places the danmaku at `percent` of its run. A paused danmaku stays there; a moving one carries on from there. No hooks are triggered.
+
+Outside `0` to `1` a scrolling danmaku is off screen, and a paused fixed one (`direction: 'none'`) is hidden. A danmaku placed at `1` or beyond stays paused, even through `resume()`, until it is placed back or destroyed.
+
+```js
+manager.freeze();
+manager.each((danmaku) => {
+  danmaku.setProgress(danmaku.getProgress() + 0.1);
+});
+```
+
 ## `danmaku.setloop()`
 
 **Type: `() => void`**
