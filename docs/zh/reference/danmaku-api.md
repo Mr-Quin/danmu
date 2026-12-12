@@ -50,6 +50,27 @@ manager.use({
 
 将当前正在暂停状态的弹幕实例恢复运动，会调用 `resume` 钩子。
 
+## `danmaku.getProgress()`
+
+**类型：`() => number`**
+
+获取当前弹幕实例的运动进度。进入容器时为 `0`，离开容器时为 `1`。弹幕未运动时返回 `0`。
+
+## `danmaku.setProgress()`
+
+**类型：`(percent: number) => void`**
+
+将当前弹幕实例的运动进度设置为 `percent`。暂停中的弹幕会停在设置后的位置，运动中的弹幕会从该位置继续运动。此方法不会触发任何钩子。
+
+进度超出 `0` 到 `1` 的范围时，滚动弹幕会移出屏幕，处于暂停状态的固定弹幕（`direction: 'none'`）会隐藏。进度设为 `1` 或更大时，弹幕会保持暂停，即使调用 `resume()` 也不会恢复运动，直到进度被调回 `1` 以下或弹幕被销毁。
+
+```js
+manager.freeze();
+manager.each((danmaku) => {
+  danmaku.setProgress(danmaku.getProgress() + 0.1);
+});
+```
+
 ## `danmaku.setloop()`
 
 **类型：`() => void`**
