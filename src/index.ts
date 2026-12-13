@@ -59,3 +59,13 @@ export type {
   ManagerOptions,
   CreateOption,
 } from './types';
+export { layoutTimeline, scrollX } from './timeline/layout';
+export { visibleAt } from './timeline/visibleAt';
+export type {
+  LayoutItem,
+  LayoutOptions,
+  Placement,
+  ScrollKind,
+  FixedKind,
+  TimelineLayout,
+} from './timeline/layout';
