@@ -69,3 +69,10 @@ export type {
   FixedKind,
   TimelineLayout,
 } from './timeline/layout';
+export { createTimeline, Timeline } from './timeline/timeline';
+export type {
+  TimelineComment,
+  TimelineClock,
+  TimelineOptions,
+  FrameScheduler,
+} from './timeline/timeline';
