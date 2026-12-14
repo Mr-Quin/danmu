@@ -165,6 +165,15 @@ export class Timeline<T> {
     this.relayout();
   }
 
+  /** Comments laid out, dropped for want of room, and on screen now. */
+  public stats() {
+    return {
+      total: this.comments.length,
+      dropped: this.layout ? this.layout.dropped.length : 0,
+      onScreen: this.nodes.size,
+    };
+  }
+
   public show() {
     this.container.setStyle('visibility', 'visible');
   }
@@ -335,6 +344,8 @@ export class Timeline<T> {
     node.setAttribute('data-danmu-timeline', '');
     node.style.position = 'absolute';
     node.style.whiteSpace = 'pre';
+    node.style.display = 'flex';
+    node.style.alignItems = 'center';
     node.style.height = `${trackHeight}px`;
     node.style.lineHeight = `${trackHeight}px`;
     if (placement.kind === 'top' || placement.kind === 'bottom') {

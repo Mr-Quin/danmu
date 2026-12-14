@@ -263,3 +263,25 @@ describe('timeline stage', () => {
     expect(stage.nodes()).toHaveLength(2);
   });
 });
+
+describe('timeline stats', () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  it('counts comments laid out, dropped and on screen', () => {
+    const stage = setup([
+      scroll('a', 0),
+      scroll('b', 0),
+      scroll('c', 0),
+      scroll('d', 0),
+    ]);
+    stage.clock.time = 1;
+    stage.frame();
+    expect(stage.timeline.stats()).toEqual({
+      total: 4,
+      dropped: 1,
+      onScreen: 3,
+    });
+  });
+});
