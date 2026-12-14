@@ -22,6 +22,7 @@ import {
 } from './utils';
 import type {
   Speed,
+  Direction,
   StashData,
   EachCallback,
   Danmaku,
@@ -274,6 +275,46 @@ export class Engine<T> {
     }
 
     return false;
+  }
+
+  /**
+   * Creates a danmaku the timeline has placed. It skips the stash and the
+   * track search: the timeline has already chosen its track and time.
+   */
+  public renderTimelineDanmaku(
+    type: DanmakuType,
+    data: T,
+    options: Required<Omit<PushOptions<T>, 'direction'>> & {
+      direction: Direction;
+    },
+    trackIndex: number,
+    { hooks, statuses, danmakuPlugin }: RenderOptions<T>,
+  ): Danmaku<T> | null {
+    const track = this.tracks[trackIndex];
+    if (!track) return null;
+    const flexOptions = { ...options, position: { x: 0, y: 0 } };
+    const dm = this._create(type, data, flexOptions, statuses);
+    if (options.plugin) dm.use(options.plugin);
+    dm.use(danmakuPlugin);
+
+    const { prevent } = hooks.willRender.call(null, {
+      type,
+      danmaku: dm,
+      prevent: false,
+      trackIndex: type === 'facile' ? trackIndex : null,
+    });
+    if (prevent === true) return null;
+
+    dm._createNode();
+    dm._appendNode(this.container.node);
+    if (type === 'facile') {
+      this._sets.view.add(dm);
+      dm._updateTrack(track);
+      dm._updatePosition({ y: track.location.middle });
+    } else {
+      this._sets.flexible.add(dm as FlexibleDanmaku<T>);
+    }
+    return dm;
   }
 
   public renderFacileDanmaku({

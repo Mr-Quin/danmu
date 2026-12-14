@@ -26,6 +26,23 @@ export type PluginSystem<D extends Danmaku<any>> = ReturnType<
   typeof createDanmakuLifeCycle<D>
 >;
 
+/** Where a danmaku driven by a media clock should be shown. */
+export interface TimelineState {
+  /** Media seconds. */
+  time: number;
+  playing: boolean;
+  /** Playback rate of the media. */
+  rate: number;
+}
+
+/** A scrolling danmaku's run on the media timeline, in media seconds and px. */
+export interface TimelineSpan {
+  start: number;
+  end: number;
+  from: number;
+  to: number;
+}
+
 export interface FacileOptions<T> {
   progress?: number;
   data: T;
@@ -59,6 +76,9 @@ export class FacileDanmaku<T> {
   public pluginSystem: PluginSystem<Danmaku<T>> =
     createDanmakuLifeCycle<Danmaku<T>>();
 
+  /** Set for a danmaku placed by the timeline, which owns its lifetime. */
+  public _span: TimelineSpan | null = null;
+  protected _animation: Animation | null = null;
   protected _internalStatuses: InternalStatuses;
   protected _initData: { width: number; duration: number };
   protected _hasReachedEdge = false;
@@ -213,6 +233,60 @@ export class FacileDanmaku<T> {
   }
 
   /**
+   * Starts the danmaku moving with a Web Animation whose time is the media
+   * time, so the compositor moves it during playback and the timeline can
+   * place it at any time.
+   * @internal
+   */
+  public _setOffOnTimeline(span: TimelineSpan, state: TimelineState) {
+    if (!this.node) return;
+    this._span = span;
+    for (const key in this._internalStatuses.styles) {
+      this.setStyle(key as StyleKey, this._internalStatuses.styles[key]);
+    }
+    this._internalStatuses.viewStatus === 'hide'
+      ? this.hide(INTERNAL_FLAG)
+      : this.show(INTERNAL_FLAG);
+    this.setStyle('left', '0');
+    this.setStyle('right', '');
+    this._animation = this.node.animate(
+      [
+        { transform: `translate(${span.from}px, -50%)` },
+        { transform: `translate(${span.to}px, -50%)` },
+      ],
+      {
+        duration: (span.end - span.start) * 1000,
+        easing: 'linear',
+        fill: 'both',
+      },
+    );
+    this.moving = true;
+    this.recorder.startTime = now();
+    this._syncTimeline(state);
+    this.pluginSystem.lifecycle.beforeMove.emit(this);
+    if (this.direction !== 'none') {
+      this._hasReachedEdge = false;
+      this._monitorEdge();
+    }
+  }
+
+  /**
+   * Puts a timeline danmaku where `state` has it.
+   * @internal
+   */
+  public _syncTimeline(state: TimelineState) {
+    const animation = this._animation;
+    if (!animation || !this._span) return;
+    animation.playbackRate = state.rate > 0 ? state.rate : 1;
+    animation.currentTime = (state.time - this._span.start) * 1000;
+    if (state.playing && !this.paused) {
+      animation.play();
+    } else {
+      animation.pause();
+    }
+  }
+
+  /**
    * @internal
    */
   protected _monitorEdge() {
@@ -328,6 +402,8 @@ export class FacileDanmaku<T> {
    * @internal
    */
   public _format(oldWidth: number, oldHeight: number, newTrack: Track<T>) {
+    // The timeline lays its danmaku out again for the new size.
+    if (this._span) return;
     if (this.isEnded) {
       this.destroy();
       return;
@@ -409,6 +485,14 @@ export class FacileDanmaku<T> {
 
   public pause(_flag?: Symbol) {
     if (!this.moving || this.paused) return;
+    if (this._animation) {
+      this.paused = true;
+      this._animation.pause();
+      if (_flag !== INTERNAL_FLAG) {
+        this.pluginSystem.lifecycle.pause.emit(this);
+      }
+      return;
+    }
     if (Number.isNaN(this._getMoveDistance())) return;
 
     this.paused = true;
@@ -423,7 +507,13 @@ export class FacileDanmaku<T> {
    * How far the danmaku is through its run: 0 as it enters, 1 as it leaves.
    */
   public getProgress() {
-    return this.moving ? this._getMovePercent() : 0;
+    if (!this.moving) return 0;
+    const animation = this._animation;
+    if (animation && this._span) {
+      const ms = (this._span.end - this._span.start) * 1000;
+      return Number(animation.currentTime ?? 0) / ms;
+    }
+    return this._getMovePercent();
   }
 
   /**
@@ -434,6 +524,11 @@ export class FacileDanmaku<T> {
    */
   public setProgress(percent: number) {
     if (!this.moving || !this.node) return;
+    if (this._animation && this._span) {
+      const ms = (this._span.end - this._span.start) * 1000;
+      this._animation.currentTime = percent * ms;
+      return;
+    }
     const wasPaused = this.paused;
     this.pause(INTERNAL_FLAG);
     if (!this.paused) return;
@@ -476,6 +571,14 @@ export class FacileDanmaku<T> {
 
   public resume(_flag?: Symbol) {
     if (!this.moving || !this.paused) return;
+    if (this._animation) {
+      this.paused = false;
+      this._animation.play();
+      if (_flag !== INTERNAL_FLAG) {
+        this.pluginSystem.lifecycle.resume.emit(this);
+      }
+      return;
+    }
     if (this._getMovePercent() >= 1) return;
     const cw = this._summaryWidth();
     const negative = this.direction === 'left' ? 1 : -1;
@@ -516,6 +619,10 @@ export class FacileDanmaku<T> {
   public async destroy(mark?: unknown) {
     await this.pluginSystem.lifecycle.beforeDestroy.emit(this, mark);
     this.moving = false;
+    if (this._animation) {
+      this._animation.cancel();
+      this._animation = null;
+    }
     this._delInTrack();
     this._removeNode();
     if (this.moveTimer) {

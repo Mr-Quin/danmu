@@ -4,6 +4,11 @@ import { FacileDanmaku } from './danmaku/facile';
 import { FlexibleDanmaku } from './danmaku/flexible';
 import { ids, nextFrame, INTERNAL_FLAG } from './utils';
 import { createDanmakuPlugin, createManagerLifeCycle } from './lifeCycle';
+import {
+  TimelineScheduler,
+  type TimelineClock,
+  type TimelineItem,
+} from './timeline/scheduler';
 import type {
   Mode,
   Speed,
@@ -20,6 +25,7 @@ import type {
   PushOptions,
   PushFlexOptions,
   InternalStatuses,
+  RenderOptions,
 } from './types';
 
 export class Manager<
@@ -33,10 +39,17 @@ export class Manager<
   private _engine: Engine<T>;
   private _renderTimer: unknown | null = null;
   private _internalStatuses: InternalStatuses = Object.create(null);
+  private _timeline: TimelineScheduler<T>;
 
   public constructor(public options: ManagerOptions) {
     this._engine = new Engine(options);
     this._engine._setManagerPluginSystem(this.pluginSystem);
+    this._timeline = new TimelineScheduler(
+      this._engine,
+      () => this.options,
+      () => this._renderOptions(),
+      () => this.isFreeze(),
+    );
     this._internalStatuses.freeze = false;
     this._internalStatuses.viewStatus = 'show';
     this._internalStatuses.styles = Object.create(null);
@@ -169,6 +182,7 @@ export class Manager<
 
   public format() {
     this._engine.format();
+    this._timeline.relayout();
     this.pluginSystem.lifecycle.format.emit();
   }
 
@@ -199,6 +213,7 @@ export class Manager<
 
   public clear(type?: Nullable<DanmakuType>, _flag?: Symbol) {
     this._engine.clear(type);
+    this._timeline.forget(type);
     if (_flag !== INTERNAL_FLAG) {
       this.pluginSystem.lifecycle.clear.emit(type);
     }
@@ -211,6 +226,7 @@ export class Manager<
     this._engine.updateOptions(newOptions);
     newOptions.overlap ??= this.options.overlap;
     this.options = Object.assign(this.options, newOptions);
+    this._timeline.relayout();
 
     if (hasOwn(newOptions, 'interval')) {
       this.stopPlaying(INTERNAL_FLAG);
@@ -357,7 +373,38 @@ export class Manager<
   }
 
   public render() {
-    this._engine.renderFacileDanmaku({
+    this._engine.renderFacileDanmaku(this._renderOptions());
+  }
+
+  /**
+   * Shows `items` by media time instead of by push: once a clock is set,
+   * what is on screen depends only on the clock's time minus the offset.
+   * Items carry a measured `width`, since they are laid out before they
+   * render.
+   */
+  public setTimeline(items: Array<TimelineItem<T>>) {
+    this._timeline.setItems(items);
+  }
+
+  /** Starts following `clock`, or stops and removes the timeline's danmaku. */
+  public setClock(clock: TimelineClock | null) {
+    this._timeline.setClock(clock);
+  }
+
+  /** Seconds the timeline's danmaku show late; negative shows them early. */
+  public setOffset(seconds: number) {
+    this._timeline.setOffset(seconds);
+  }
+
+  public timelineStats() {
+    return this._timeline.stats();
+  }
+
+  /**
+   * @internal
+   */
+  private _renderOptions(): RenderOptions<T> {
+    return {
       statuses: this._internalStatuses,
       danmakuPlugin: createDanmakuPlugin(this.pluginSystem),
       hooks: {
@@ -365,7 +412,7 @@ export class Manager<
         render: (val) => this.pluginSystem.lifecycle.render.emit(val),
         willRender: (val) => this.pluginSystem.lifecycle.willRender.emit(val),
       },
-    });
+    };
   }
 
   public remove(pluginName: string) {

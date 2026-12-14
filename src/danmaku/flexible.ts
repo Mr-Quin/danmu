@@ -91,6 +91,32 @@ export class FlexibleDanmaku<T> extends FacileDanmaku<T> {
   }
 
   /**
+   * Shows a danmaku placed by the timeline, which removes it when its time is
+   * up instead of a timer.
+   * @internal
+   */
+  public _showOnTimeline(
+    span: { start: number; end: number },
+    centre: Position,
+  ) {
+    this._span = { start: span.start, end: span.end, from: 0, to: 0 };
+    // Centred on its own size, which may not be known until it renders.
+    this.setStyle(
+      'transform',
+      `translate(calc(${centre.x}px - 50%), calc(${centre.y}px - 50%))`,
+    );
+    for (const key in this._internalStatuses.styles) {
+      this.setStyle(key as StyleKey, this._internalStatuses.styles[key]);
+    }
+    this._internalStatuses.viewStatus === 'hide'
+      ? this.hide(INTERNAL_FLAG)
+      : this.show(INTERNAL_FLAG);
+    this.moving = true;
+    this.recorder.startTime = now();
+    this.pluginSystem.lifecycle.beforeMove.emit(this);
+  }
+
+  /**
    * @internal
    */
   public _setStartStatus() {
@@ -171,6 +197,8 @@ export class FlexibleDanmaku<T> extends FacileDanmaku<T> {
    * @internal
    */
   public _format() {
+    // The timeline lays its danmaku out again for the new size.
+    if (this._span) return;
     if (this.direction === 'left') return;
     if (this.direction === 'none') {
       this.setStyle(
@@ -226,6 +254,13 @@ export class FlexibleDanmaku<T> extends FacileDanmaku<T> {
 
   public resume(_flag?: Symbol) {
     if (!this.moving || !this.paused) return;
+    if (this._span) {
+      this.paused = false;
+      if (_flag !== INTERNAL_FLAG) {
+        this.pluginSystem.lifecycle.resume.emit(this);
+      }
+      return;
+    }
     if (this._getMovePercent() >= 1) return;
     this.paused = false;
     this.recorder.pauseTime += now() - this.recorder.prevPauseTime;
