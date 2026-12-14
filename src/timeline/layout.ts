@@ -104,18 +104,20 @@ function fitsBehind(
     return item.time >= ahead.end;
   }
   const { stageWidth, runSec, gap, overlap } = options;
-  const footprint = ahead.width * (1 - overlap);
   const aheadSpeed = (stageWidth + ahead.width) / runSec;
   const entered = aheadSpeed * (item.time - ahead.start);
-  if (entered - footprint < gap) {
+  if (entered - ahead.width < gap) {
     return false;
   }
   // Both move at constant speed, so the space between them is smallest at
   // one end of their time together: the moment the new one enters, or the
-  // moment the one ahead leaves.
+  // moment the one ahead leaves. The space kept includes a margin of the new
+  // comment's width, which overlap shrinks: at 1 the two may touch but never
+  // cover each other.
   const speed = (stageWidth + item.width) / runSec;
   const travelledWhenAheadLeaves = speed * (ahead.end - item.time);
-  return stageWidth + ahead.width - footprint - travelledWhenAheadLeaves >= gap;
+  const margin = item.width * (1 - overlap);
+  return stageWidth - travelledWhenAheadLeaves >= gap + margin;
 }
 
 /**
@@ -139,10 +141,17 @@ export function layoutTimeline(
   const scroll: Placement[] = [];
   const fixed: Placement[] = [];
   const dropped: number[] = [];
-  let leftScreen = 0;
+  const onScreen = new MinHeap();
   let maxFixedSec = 0;
 
   for (const item of sorted) {
+    while (onScreen.size > 0 && onScreen.peek() <= item.time) {
+      onScreen.pop();
+    }
+    if (onScreen.size >= options.maxOnScreen && !item.always) {
+      dropped.push(item.index);
+      continue;
+    }
     if (item.kind === 'top' || item.kind === 'bottom') {
       const end = item.end ?? item.time + options.fixedSec;
       const lane = pickSlot(slots[item.kind], item);
@@ -160,17 +169,11 @@ export function layoutTimeline(
       };
       slots[item.kind][lane] = placement;
       fixed.push(placement);
+      onScreen.push(end);
       maxFixedSec = Math.max(maxFixedSec, end - item.time);
       continue;
     }
 
-    while (leftScreen < scroll.length && scroll[leftScreen].end <= item.time) {
-      leftScreen++;
-    }
-    if (scroll.length - leftScreen >= options.maxOnScreen) {
-      dropped.push(item.index);
-      continue;
-    }
     const order = lanes(item.index);
     const fitsIn = (opts: LayoutOptions) => (candidate: number) => {
       const ahead = laneLast[candidate];
@@ -196,6 +199,7 @@ export function layoutTimeline(
     };
     laneLast[lane] = placement;
     scroll.push(placement);
+    onScreen.push(placement.end);
   }
 
   return { scroll, fixed, dropped, runSec: options.runSec, maxFixedSec };
@@ -219,4 +223,47 @@ function pickSlot(
     }
   }
   return soonest;
+}
+
+class MinHeap {
+  private items: number[] = [];
+
+  public get size() {
+    return this.items.length;
+  }
+
+  public peek() {
+    return this.items[0];
+  }
+
+  public push(value: number) {
+    const items = this.items;
+    items.push(value);
+    let i = items.length - 1;
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (items[parent] <= items[i]) break;
+      [items[parent], items[i]] = [items[i], items[parent]];
+      i = parent;
+    }
+  }
+
+  public pop() {
+    const items = this.items;
+    const last = items.pop();
+    if (items.length === 0 || last === undefined) return;
+    items[0] = last;
+    let i = 0;
+    for (;;) {
+      const left = i * 2 + 1;
+      const right = left + 1;
+      let smallest = i;
+      if (left < items.length && items[left] < items[smallest]) smallest = left;
+      if (right < items.length && items[right] < items[smallest])
+        smallest = right;
+      if (smallest === i) break;
+      [items[smallest], items[i]] = [items[i], items[smallest]];
+      i = smallest;
+    }
+  }
 }

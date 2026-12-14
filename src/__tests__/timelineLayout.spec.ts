@@ -63,7 +63,7 @@ describe('layoutTimeline', () => {
     // At 1000 + 100 px per 10 s, a 100 px comment clears 110 px after 1 s.
     const layout = layoutTimeline(
       [scroll(0, 0), scroll(1, 0.5), scroll(2, 1.05)],
-      OPTIONS,
+      { ...OPTIONS, laneCount: 2, overlap: 1 },
     );
     expect(lanesOf(layout.scroll)).toEqual([0, 1, 0]);
   });
@@ -77,6 +77,17 @@ describe('layoutTimeline', () => {
     expect(lanesOf(layout.scroll)).toEqual([0, 1]);
   });
 
+  it('counts fixed comments against maxOnScreen too', () => {
+    const items: LayoutItem[] = [
+      { index: 0, time: 0, width: 100, kind: 'top' },
+      { index: 1, time: 0.1, width: 100, kind: 'rtl' },
+      { index: 2, time: 0.2, width: 100, kind: 'bottom', always: true },
+    ];
+    const layout = layoutTimeline(items, { ...OPTIONS, maxOnScreen: 1 });
+    expect(layout.dropped).toEqual([1]);
+    expect(layout.fixed.map((p) => p.index)).toEqual([0, 2]);
+  });
+
   it('drops a comment that finds no lane, without delaying it', () => {
     const layout = layoutTimeline(
       [scroll(0, 0), scroll(1, 0), scroll(2, 0), scroll(3, 0)],
@@ -88,7 +99,7 @@ describe('layoutTimeline', () => {
     expect(layout.dropped).toEqual([3]);
   });
 
-  it('drops a comment that would put more than maxOnScreen scrolling comments up', () => {
+  it('drops a comment that would put more than maxOnScreen comments up', () => {
     const layout = layoutTimeline(
       [scroll(0, 0), scroll(1, 0.1), scroll(2, 0.2)],
       { ...OPTIONS, maxOnScreen: 2 },
@@ -96,29 +107,27 @@ describe('layoutTimeline', () => {
     expect(layout.dropped).toEqual([2]);
   });
 
-  it('lets overlap pack comments closer', () => {
-    const items = [scroll(0, 0), scroll(1, 0.2)];
-    expect(lanesOf(layoutTimeline(items, OPTIONS).scroll)).toEqual([0, 1]);
+  it('lets overlap allow a faster comment to catch up with the one ahead', () => {
+    // Without overlap the one behind also keeps its own width clear.
+    const items = [scroll(0, 0), scroll(1, 1.05)];
+    const oneLane = { ...OPTIONS, laneCount: 1 };
+    expect(layoutTimeline(items, oneLane).dropped).toEqual([1]);
     expect(
-      lanesOf(
-        layoutTimeline(items, { ...OPTIONS, laneCount: 1, overlap: 1, gap: 0 })
-          .scroll,
-      ),
+      lanesOf(layoutTimeline(items, { ...oneLane, overlap: 1 }).scroll),
     ).toEqual([0, 0]);
   });
 
-  it('only overlaps comments when no lane has room for one whole', () => {
-    const items = [scroll(0, 0), scroll(1, 0), scroll(2, 0), scroll(3, 0)];
-    const { scroll: placed } = layoutTimeline(items, {
+  it('never lets a comment enter on top of the one ahead, whatever the overlap', () => {
+    const items = [scroll(0, 0), scroll(1, 0.5)];
+    const layout = layoutTimeline(items, {
       ...OPTIONS,
+      laneCount: 1,
       overlap: 1,
       gap: 0,
-      distribution: 'random',
     });
 
-    const lanes = lanesOf(placed);
-    expect(new Set(lanes.slice(0, 3)).size).toBe(3);
-    expect(lanes).toHaveLength(4);
+    expect(lanesOf(layout.scroll)).toEqual([0]);
+    expect(layout.dropped).toEqual([1]);
   });
 
   it('keeps opposite directions apart until the lane is empty', () => {
