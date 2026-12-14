@@ -2,7 +2,7 @@ import { assert, hasOwn, random, isEmptyObject, type Nullable } from 'aidly';
 import { Engine } from './engine';
 import { FacileDanmaku } from './danmaku/facile';
 import { FlexibleDanmaku } from './danmaku/flexible';
-import { ids, nextFrame, INTERNAL_FLAG } from './utils';
+import { ids, nextFrame, INTERNAL_FLAG, setOccludedUrl } from './utils';
 import { createDanmakuPlugin, createManagerLifeCycle } from './lifeCycle';
 import type {
   Mode,
@@ -331,29 +331,7 @@ export class Manager<
     url?: string | null,
     el?: HTMLElement | string | null,
   ) {
-    let set;
-    if (el) {
-      if (typeof el === 'string') {
-        const res = document.querySelector(el);
-        assert(res, `Invalid selector "${el}"`);
-        el = res as HTMLElement;
-      }
-      set = (key: string, val: string) =>
-        ((el as HTMLElement).style[key as 'maskImage'] = val);
-    } else {
-      set = (key: string, val: string) =>
-        this.container.setStyle(key as 'maskImage', val);
-    }
-    if (url) {
-      assert(typeof url === 'string', `Invalid url "${url}"`);
-      set('maskImage', `url("${url}")`);
-      set('webkitMaskImage', `url("${url}")`);
-      set('maskSize', 'cover');
-      set('webkitMaskSize', 'cover');
-    } else {
-      set('maskImage', 'none');
-      set('webkitMaskImage', 'none');
-    }
+    setOccludedUrl(this.container, url, el);
   }
 
   public render() {
