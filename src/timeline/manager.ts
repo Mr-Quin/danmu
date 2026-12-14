@@ -87,6 +87,17 @@ const DRIFT_SEC = 0.15;
  */
 const STALL_MS = 250;
 
+function sameOption(a: unknown, b: unknown) {
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    for (const key of keys) {
+      if ((a as any)[key] !== (b as any)[key]) return false;
+    }
+    return true;
+  }
+  return a === b;
+}
+
 const browserFrames: FrameScheduler = {
   request: (callback) => requestAnimationFrame(callback),
   cancel: (id) => cancelAnimationFrame(id),
@@ -172,8 +183,10 @@ export class TimelineManager<T> {
 
   /** Seconds the danmaku show late; negative shows them early. */
   public setOffset(seconds: number) {
+    if (seconds === this._offset) return;
     this._offset = seconds;
     this._dirty = true;
+    this._update();
   }
 
   public mount(parentNode?: HTMLElement | string) {
@@ -221,8 +234,12 @@ export class TimelineManager<T> {
     newOptions: Partial<TimelineOptions>,
     key?: Nullable<keyof TimelineOptions>,
   ) {
+    const changed = (
+      Object.keys(newOptions) as Array<keyof TimelineOptions>
+    ).filter((k) => !sameOption(this.options[k], newOptions[k]));
+    if (changed.length === 0) return;
     this.options = Object.assign(this.options, newOptions);
-    if ('trackHeight' in newOptions) {
+    if (changed.includes('trackHeight')) {
       this.format();
     } else {
       this._relayout();
@@ -361,6 +378,10 @@ export class TimelineManager<T> {
 
   private _tick = () => {
     this._frame = this.frames.request(this._tick);
+    this._update();
+  };
+
+  private _update() {
     const clock = this._clock;
     if (!clock || !this.container.parentNode || this._rows.length === 0) {
       return;
@@ -394,7 +415,7 @@ export class TimelineManager<T> {
     } else {
       this._reconcile({ time: expected, playing, rate }, false);
     }
-  };
+  }
 
   private _reconcile(state: TimelineState, resync: boolean) {
     const visible = visibleAt(this._ensureLayout(), state.time);

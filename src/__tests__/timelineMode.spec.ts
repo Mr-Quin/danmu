@@ -211,6 +211,15 @@ describe('timeline mode', () => {
     expect(picture(shifted.manager)).toEqual(picture(direct.manager));
   });
 
+  it('moves the danmaku as soon as the offset is set', () => {
+    const { manager, clock } = setup();
+    clock.time = 3;
+    frame();
+    manager.setOffset(1);
+
+    expect(animationOf(manager, 'a')!.currentTime).toBe(2000);
+  });
+
   it('shows danmaku from far away when the offset moves that far', async () => {
     const { manager, clock, destroyed } = setup();
     clock.time = 3;
@@ -292,6 +301,17 @@ describe('timeline mode', () => {
 
     expect(animationOf(manager, 'a')!.playState).toBe('paused');
     expect(animationOf(manager, 'b')!.playState).toBe('running');
+  });
+
+  it('keeps its danmaku when options are set to what they already are', async () => {
+    const { manager, clock, destroyed } = setup();
+    clock.time = 3;
+    frame();
+    manager.updateOptions({ duration: 10000, limits: {} });
+    frame();
+    await flush();
+
+    expect(destroyed).toEqual([]);
   });
 
   it('leaves push mode alone', () => {
