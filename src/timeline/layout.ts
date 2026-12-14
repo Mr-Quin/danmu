@@ -171,10 +171,17 @@ export function layoutTimeline(
       dropped.push(item.index);
       continue;
     }
-    const lane = lanes(item.index).find((candidate) => {
+    const order = lanes(item.index);
+    const fitsIn = (opts: LayoutOptions) => (candidate: number) => {
       const ahead = laneLast[candidate];
-      return !ahead || fitsBehind(ahead, item, options);
-    });
+      return !ahead || fitsBehind(ahead, item, opts);
+    };
+    // Overlap is for a crowded screen: a lane where the comment fits whole
+    // always wins over one where it would cover the comment ahead.
+    let lane = order.find(fitsIn({ ...options, overlap: 0 }));
+    if (lane === undefined && options.overlap > 0) {
+      lane = order.find(fitsIn(options));
+    }
     if (lane === undefined) {
       dropped.push(item.index);
       continue;

@@ -100,8 +100,25 @@ describe('layoutTimeline', () => {
     const items = [scroll(0, 0), scroll(1, 0.2)];
     expect(lanesOf(layoutTimeline(items, OPTIONS).scroll)).toEqual([0, 1]);
     expect(
-      lanesOf(layoutTimeline(items, { ...OPTIONS, overlap: 1, gap: 0 }).scroll),
+      lanesOf(
+        layoutTimeline(items, { ...OPTIONS, laneCount: 1, overlap: 1, gap: 0 })
+          .scroll,
+      ),
     ).toEqual([0, 0]);
+  });
+
+  it('only overlaps comments when no lane has room for one whole', () => {
+    const items = [scroll(0, 0), scroll(1, 0), scroll(2, 0), scroll(3, 0)];
+    const { scroll: placed } = layoutTimeline(items, {
+      ...OPTIONS,
+      overlap: 1,
+      gap: 0,
+      distribution: 'random',
+    });
+
+    const lanes = lanesOf(placed);
+    expect(new Set(lanes.slice(0, 3)).size).toBe(3);
+    expect(lanes).toHaveLength(4);
   });
 
   it('keeps opposite directions apart until the lane is empty', () => {
