@@ -1,4 +1,5 @@
-import { raf, once, mathExprEvaluate } from 'aidly';
+import { raf, once, assert, mathExprEvaluate } from 'aidly';
+import type { Container } from './container';
 import { Distribution } from './types';
 
 export const INTERNAL_FLAG = Symbol();
@@ -51,3 +52,33 @@ export const whenTransitionEnds = (node: HTMLElement) => {
     node.addEventListener('transitionend', onEnd);
   });
 };
+
+export function setOccludedUrl(
+  container: Container,
+  url?: string | null,
+  el?: HTMLElement | string | null,
+) {
+  let set;
+  if (el) {
+    if (typeof el === 'string') {
+      const res = document.querySelector(el);
+      assert(res, `Invalid selector "${el}"`);
+      el = res as HTMLElement;
+    }
+    set = (key: string, val: string) =>
+      ((el as HTMLElement).style[key as 'maskImage'] = val);
+  } else {
+    set = (key: string, val: string) =>
+      container.setStyle(key as 'maskImage', val);
+  }
+  if (url) {
+    assert(typeof url === 'string', `Invalid url "${url}"`);
+    set('maskImage', `url("${url}")`);
+    set('webkitMaskImage', `url("${url}")`);
+    set('maskSize', 'cover');
+    set('webkitMaskSize', 'cover');
+  } else {
+    set('maskImage', 'none');
+    set('webkitMaskImage', 'none');
+  }
+}
